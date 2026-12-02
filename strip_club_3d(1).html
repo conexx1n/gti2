@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rose Club 3D — Рохит и танцовщицы</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#07040c;color:#f7efe4;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
+canvas{display:block}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:10}
+#start{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(ellipse at center,rgba(20,4,30,.35),rgba(0,0,0,.8))}
+#start h1{margin:0;font-size:64px;letter-spacing:6px;color:#ff2d95;text-shadow:0 0 20px #ff2d95,0 0 50px #8e24aa}
+#start p{margin:0;color:#cdbfe0;font-size:15px}
+#enter{padding:14px 36px;font:700 18px inherit;border:2px solid #22d3ee;border-radius:14px;background:rgba(34,211,238,.12);color:#fff;cursor:pointer;box-shadow:0 0 18px rgba(34,211,238,.5)}
+#enter:hover{background:rgba(34,211,238,.3)}
+#hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);padding:8px 16px;font-size:13px;color:#cdbfe0;background:rgba(20,10,30,.7);border:1px solid rgba(255,255,255,.15);border-radius:12px;z-index:5;white-space:nowrap}
+#money{position:fixed;top:14px;left:14px;z-index:5;padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(20,10,30,.7);font-weight:700;color:#7ee787}
+#prompt{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);display:none;z-index:6;padding:9px 18px;border-radius:12px;border:1px solid #f2c14e;background:rgba(20,10,30,.88);font-size:15px;pointer-events:none}
+#toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);opacity:0;transition:opacity .4s;z-index:6;padding:9px 18px;border-radius:12px;background:rgba(20,10,30,.9);color:#f2c14e;font-size:14px;pointer-events:none}
+#viphud{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);display:none;z-index:6;padding:10px 18px;border-radius:12px;border:1px solid #ff2d95;background:rgba(20,10,30,.85);font-size:15px;pointer-events:none}
+#mute{position:fixed;top:14px;right:14px;z-index:5;font-size:20px;padding:6px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(20,10,30,.7);color:#fff;cursor:pointer}
+.label{position:fixed;left:0;top:0;pointer-events:none;text-align:center;white-space:nowrap;will-change:transform;z-index:3}
+.label .tag{display:inline-block;padding:1px 9px;border-radius:8px;font:700 11px/1.55 sans-serif;background:#4b4560;letter-spacing:.5px}
+.label.gg .tag{background:linear-gradient(135deg,#ffd76a,#f29c1f);color:#3b2400;box-shadow:0 0 14px rgba(255,200,80,.8);font-size:13px}
+.label .nm{display:block;font:600 13px sans-serif;text-shadow:0 1px 3px #000,0 0 6px #000}
+.label.gg .nm{color:#f2c14e;font-size:15px}
+@media(max-width:720px){#hint{display:none}#start h1{font-size:40px}}
+</style>
+</head>
+<body>
+<div id="fade"></div>
+<div id="money">💵 $1500</div><div id="prompt"></div><div id="toast"></div><div id="viphud"></div>
+<div id="start"><h1>ROSE CLUB</h1><p>Рохит заходит в клуб, танцовщицы на сцене и подиумах, слева две VIP-комнаты</p><button id="enter">Войти в клуб</button></div>
+<button id="mute">🔊</button>
+<div id="hint">WASD ходить · Shift бег · Пробел танцевать · E VIP у левой стены · T чаевые · M музыка</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(() => {
+'use strict';
+if (typeof THREE === 'undefined' || !THREE.OrbitControls) {
+  document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;display:grid;place-items:center;font:16px sans-serif;color:#fff;text-align:center;padding:20px">Не удалось загрузить Three.js с CDN, проверьте интернет и обновите страницу</div>');
+  return;
+}
+const $ = id => document.getElementById(id);
+
+/* ============================================================
+   ПЕРСОНАЖИ: Рохит и танцовщицы
+   ============================================================ */
+const DRESS = { fem:true, bareLegs:true, topFab:'silk', tunic:.22, flare:.1, sleeve:0, trim:0xf2c14e, earrings:true, necklace:true, bangles:true, shoe:0xf2c14e, height:.93, build:.82 };
+const CHARS = [
+  { name:'Рохит', fat:.12, musc:.35, gg:true, topFab:'brocade', botFab:'silk', stubble:true, pearls:true, brooch:true, wear:'Шервани с плащом',
+    skin:0x9a6340, hair:0x0d0d0d, hairStyle:'short', top:0x1d3f8f, bottom:0xf3ecd8,
+    tunic:.55, flare:.09, sleeve:1, height:1.0, build:1.1, mustache:true, belt:0xf2c14e,
+    trim:0xf2c14e, placket:true, buttons:2, hem:true, cuffs:true, epaulettes:true,
+    necklace:true, bangles:true, cape:0xe8a317, shoe:0x6b3a1a },
+  { ...DRESS, name:'Диа',     skin:0x9a6340, hair:0x120a08, hairStyle:'long',  top:0xf9a825 },
+  { ...DRESS, name:'Нейха',   skin:0xb07a4f, hair:0x1b0f0a, hairStyle:'bun',   top:0x8e24aa },
+  { ...DRESS, name:'Ритика',  skin:0xc48a5e, hair:0x120a08, hairStyle:'long',  top:0xd81b60 },
+  { ...DRESS, name:'Симран',  skin:0xa86f48, hair:0x1b0f0a, hairStyle:'braid', top:0x1e88e5 },
+  { ...DRESS, name:'Анжали',  skin:0xd4a373, hair:0x2a1810, hairStyle:'bun',   top:0x1a1a1a, trim:0xcfd8dc },
+  { ...DRESS, name:'Пуджа',   skin:0x8c5a3c, hair:0x14100d, hairStyle:'curly', top:0x00897b },
+  { ...DRESS, name:'Ишита',   skin:0xb07a4f, hair:0x120a08, hairStyle:'long',  top:0xc2185b },
+  { ...DRESS, name:'Мира',    skin:0xc48a5e, hair:0x2a1810, hairStyle:'bun',   top:0xf9a825 }
+];
+
+/* ============================================================
+   СЦЕНА, СВЕТ, КАМЕРА
+   ============================================================ */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07040c);
+scene.fog = new THREE.Fog(0x120a1c, 12, 48);
+const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, .1, 120);
+const ren = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+ren.setPixelRatio(Math.min(devicePixelRatio, 1.75)); ren.setSize(innerWidth, innerHeight);
+ren.outputEncoding = THREE.sRGBEncoding; ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = 1.2;
+document.body.prepend(ren.domElement); ren.domElement.style.touchAction = 'none';
+const controls = new THREE.OrbitControls(cam, ren.domElement);
+controls.enableDamping = true; controls.minDistance = 2.5; controls.maxDistance = 9; controls.maxPolarAngle = Math.PI / 2 - .05;
+scene.add(new THREE.HemisphereLight(0x6a3a88, 0x150822, .85));
+const lights = [0xff2d95, 0x22d3ee, 0xffb300, 0x8e24aa].map(c => { const l = new THREE.PointLight(c, 1.4, 22); scene.add(l); return l; });
+
+/* ============================================================
+   ПРИМИТИВЫ С КЕШЕМ + СЛИЯНИЕ ГЕОМЕТРИИ (оптимизация)
+   Одинаковые геометрии и материалы переиспользуются, а неподвижные
+   части каждой кости склеиваются в один меш на материал:
+   вместо сотен draw call на персонажа остаётся несколько десятков
+   ============================================================ */
+const pos = v => Math.max(0, v);
+const sm = Math.sin, co = Math.cos, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const DEF = { by:0, ry:0, ux:0, uy:0, uz:0, hx:0, hy:0, hz:0, br:0, rx:0,
+  pX:0, pZ:.09, pEx:-.15, pEz:0, nX:0, nZ:-.09, nEx:-.15, nEz:0, lpx:0, lnx:0, kp:.03, kn:.03 }, TG = {};
+// поза «сидит в машине»: бёдра вперёд, колени согнуты, руки на руле
+const SEAT = { lpx:-1.45, lnx:-1.45, kp:.85, kn:.85, ux:-.08, pX:-.75, nX:-.75, pEx:-.7, nEx:-.7, pZ:.12, nZ:-.12 };
+const _geo = {}, _mat = {};
+const G = (k, f) => _geo[k] || (_geo[k] = f());
+const M = (col, r = .75, m = 0) => { const k = col + '|' + r + '|' + m; return _mat[k] || (_mat[k] = new THREE.MeshStandardMaterial({ color:col, roughness:r, metalness:m })); };
+const cyl = (rt, rb, h, mat, seg = 16) => new THREE.Mesh(G('c' + [rt, rb, h, seg], () => new THREE.CylinderGeometry(rt, rb, h, seg)), mat);
+const sph = (r, mat, sx = 1, sy = 1, sz = 1, hi = false) => {
+  const m = new THREE.Mesh(G('s' + r + hi, () => new THREE.SphereGeometry(r, hi ? 24 : 14, hi ? 18 : 10)), mat); m.scale.set(sx, sy, sz); return m;
+};
+const box = (x, y, z, mat) => new THREE.Mesh(G('b' + [x, y, z], () => new THREE.BoxGeometry(x, y, z)), mat);
+const tor = (r, t, mat, rx = 0, seg = 24) => { const m = new THREE.Mesh(G('t' + [r, t, seg], () => new THREE.TorusGeometry(r, t, 8, seg)), mat); m.rotation.x = rx; return m; };
+const put = (parent, m, x = 0, y = 0, z = 0) => { m.position.set(x, y, z); parent.add(m); return m; };
+// группа-сустав; st=true значит «неподвижная относительно родителя» — её содержимое будет склеено
+const grp = (parent, x = 0, y = 0, z = 0, st = false) => { const g = new THREE.Group(); g.userData.static = st; return put(parent, g, x, y, z); };
+// горизонтальное кольцо (пояс, кайма, браслет); zs — сплющивание по глубине
+const ring = (parent, r, t, mat, y, zs = .7) => { const m = tor(r, t, mat, Math.PI / 2); m.scale.y = zs; return put(parent, m, 0, y, 0); };
+
+function mergeGeos(items) {
+  let nv = 0, ni = 0;
+  items.forEach(({ g }) => { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; });
+  const P3 = new Float32Array(nv * 3), N3 = new Float32Array(nv * 3), U2 = new Float32Array(nv * 2);
+  const I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  let vo = 0, io = 0;
+  items.forEach(({ g, m }) => {
+    const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
+    nm.getNormalMatrix(m);
+    for (let i = 0; i < p.count; i++) {
+      const o = (vo + i) * 3;
+      v.fromBufferAttribute(p, i).applyMatrix4(m); P3[o] = v.x; P3[o + 1] = v.y; P3[o + 2] = v.z;
+      v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N3[o] = v.x; N3[o + 1] = v.y; N3[o + 2] = v.z;
+      if (u) { U2[(vo + i) * 2] = u.getX(i); U2[(vo + i) * 2 + 1] = u.getY(i); }
+    }
+    if (g.index) for (let i = 0; i < g.index.count; i++) I[io++] = g.index.getX(i) + vo;
+    else for (let i = 0; i < p.count; i++) I[io++] = vo + i;
+    vo += p.count;
+  });
+  const out = new THREE.BufferGeometry(); out.userData.merged = true;
+  out.setAttribute('position', new THREE.BufferAttribute(P3, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(N3, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(U2, 2));
+  out.setIndex(new THREE.BufferAttribute(I, 1));
+  return out;
+}
+// склеивает неподвижные меши кости (включая статичные вложенные группы) по материалу
+function bake(bone, allNosh = false) {
+  try {
+    const list = [];
+    const walk = (node, pm) => {
+      node.children.slice().forEach(ch => {
+        ch.updateMatrix();
+        const m = new THREE.Matrix4().multiplyMatrices(pm, ch.matrix);
+        if (ch.isMesh && !ch.userData.keep) list.push({ ch, m });
+        else if (ch.isGroup && ch.userData.static) walk(ch, m);
+      });
+    };
+    walk(bone, new THREE.Matrix4());
+    const buckets = new Map();
+    list.forEach(it => {
+      const k = it.ch.material.uuid + ((allNosh || it.ch.userData.nosh) ? 'n' : 's');
+      if (!buckets.has(k)) buckets.set(k, []);
+      buckets.get(k).push(it);
+    });
+    buckets.forEach(items => {
+      const mesh = new THREE.Mesh(mergeGeos(items.map(i => ({ g:i.ch.geometry, m:i.m }))), items[0].ch.material);
+      const ns = allNosh || !!items[0].ch.userData.nosh;
+      mesh.castShadow = !ns; mesh.receiveShadow = !ns; mesh.userData.nosh = ns; mesh.matrixAutoUpdate = false;
+      bone.add(mesh);
+      items.forEach(i => i.ch.parent.remove(i.ch));
+    });
+  } catch (e) { console.warn('bake skipped', e); }   // при ошибке модель просто остаётся без склейки
+}
+
+/* ============================================================
+   ПРОЦЕДУРНЫЕ ТЕКСТУРЫ: ткани, кожа, волосы, мягкие тени на лице
+   ============================================================ */
+const hx = v => '#' + new THREE.Color(v).getHexString();
+const lt = (v, t) => '#' + new THREE.Color(v).lerp(new THREE.Color(1, 1, 1), t).getHexString();
+const dk = (v, t) => '#' + new THREE.Color(v).lerp(new THREE.Color(0, 0, 0), t).getHexString();
+const rnd = (() => { let q = 7; return () => (q = (q * 16807) % 2147483647) / 2147483647; })();
+const _cache = {};
+function canvasTex(S, draw, rep) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  draw(cv.getContext('2d'), S);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); t.anisotropy = 4; t.encoding = THREE.sRGBEncoding;
+  return t;
+}
+// кайма с орнаментом (зигзаг или точки)
+function band(g, S, y0, h, col, pat) {
+  g.globalAlpha = .92; g.fillStyle = col; g.fillRect(0, y0, S, h); g.globalAlpha = 1;
+  g.strokeStyle = g.fillStyle = 'rgba(0,0,0,.38)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(0, y0 + 2); g.lineTo(S, y0 + 2); g.moveTo(0, y0 + h - 2); g.lineTo(S, y0 + h - 2); g.stroke();
+  for (let x = 0; x < S; x += 16) {
+    if (pat === 'zig') { g.beginPath(); g.moveTo(x, y0 + h * .7); g.lineTo(x + 8, y0 + h * .3); g.lineTo(x + 16, y0 + h * .7); g.stroke(); }
+    else { g.beginPath(); g.arc(x + 8, y0 + h / 2, h * .17, 0, 7); g.fill(); }
+  }
+}
+function flower(g, x, y, col) {
+  for (let i = 0; i < 5; i++) { const a = i * 1.2566; g.fillStyle = col; g.beginPath(); g.arc(x + Math.cos(a) * 7, y + Math.sin(a) * 7, 5, 0, 7); g.fill(); }
+  g.fillStyle = '#fff3c4'; g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill();
+  g.fillStyle = 'rgba(30,110,60,.75)'; g.beginPath(); g.ellipse(x + 16, y + 12, 8, 3, .6, 0, 7); g.fill();
+}
+// ткань: cotton | kurta | silk | brocade | saree | sheer | printed | denim | heather | turban
+function fab(base, kind = 'cotton', accent = 0xf2c14e, rep = [4, 1], rough) {
+  const key = [base, kind, accent, rep, rough].join('|');
+  if (_cache[key]) return _cache[key];
+  const A = hx(accent);
+  const tex = canvasTex(256, (g, S) => {
+    g.fillStyle = hx(base); g.fillRect(0, 0, S, S);
+    for (let i = 0; i < S; i += 2) { g.fillStyle = 'rgba(255,255,255,.045)'; g.fillRect(i, 0, 1, S); g.fillStyle = 'rgba(0,0,0,.05)'; g.fillRect(0, i + 1, S, 1); }
+    const n = kind === 'denim' || kind === 'heather' ? 5000 : 1800;
+    for (let i = 0; i < n; i++) { g.fillStyle = rnd() > .5 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.08)'; g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 2, 1); }
+    const sheen = () => { for (let x = 0; x < S; x += 64) { const gr = g.createLinearGradient(x, 0, x + 64, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.5, 'rgba(255,255,255,.17)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x, 0, 64, S); } };
+    switch (kind) {
+      case 'silk': sheen(); break;
+      case 'kurta':
+        for (let x = 8; x < S; x += 32) { g.fillStyle = 'rgba(0,0,0,.05)'; g.fillRect(x, 0, 2, S); }
+        band(g, S, S * .88, S * .12, A, 'zig'); band(g, S, 0, S * .09, A, 'dots'); break;
+      case 'brocade':
+        g.strokeStyle = g.fillStyle = A; g.globalAlpha = .55; g.lineWidth = 1.5;
+        for (let y = 0; y < S * .88; y += 32) for (let x = 0; x < S; x += 32) {
+          g.beginPath(); g.moveTo(x + 16, y + 2); g.lineTo(x + 30, y + 16); g.lineTo(x + 16, y + 30); g.lineTo(x + 2, y + 16); g.closePath(); g.stroke();
+          g.beginPath(); g.arc(x + 16, y + 16, 3, 0, 7); g.fill();
+        }
+        g.globalAlpha = 1; sheen(); band(g, S, S * .9, S * .1, A, 'zig'); break;
+      case 'saree':
+        sheen(); g.fillStyle = A; g.globalAlpha = .6;
+        for (let i = 0; i < 26; i++) { const x = rnd() * S, y = rnd() * S * .75; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 4, y); g.lineTo(x, y + 5); g.lineTo(x - 4, y); g.fill(); }
+        g.globalAlpha = 1; band(g, S, S * .82, S * .18, A, 'dots'); band(g, S, S * .72, S * .05, A, 'zig'); break;
+      case 'sheer':
+        for (let y = 12; y < S * .9; y += 24) for (let x = 12 + (y / 24 % 2) * 12; x < S; x += 24) { g.fillStyle = A; g.globalAlpha = .7; g.beginPath(); g.arc(x, y, 2, 0, 7); g.fill(); }
+        g.globalAlpha = 1; sheen(); band(g, S, S * .92, S * .08, A, 'dots'); break;
+      case 'printed':
+        for (let y = 0; y < S; y += 64) for (let x = 0; x < S; x += 64) flower(g, x + (y / 64 % 2) * 32 + 20, y + 24, A);
+        break;
+      case 'denim': {
+        g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
+        for (let i = -S; i < S * 2; i += 3) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + S, S); g.stroke(); }
+        const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, 'rgba(0,0,0,.2)'); gr.addColorStop(.5, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(0,0,0,.12)');
+        g.fillStyle = gr; g.fillRect(0, 0, S, S); break;
+      }
+      case 'turban':
+        for (let i = 0; i < 14; i++) {
+          const y = i * S / 14, gr = g.createLinearGradient(0, y, 0, y + S / 14);
+          gr.addColorStop(0, 'rgba(0,0,0,.3)'); gr.addColorStop(.5, 'rgba(255,255,255,.14)'); gr.addColorStop(1, 'rgba(0,0,0,.22)');
+          g.fillStyle = gr; g.fillRect(0, y, S, S / 14);
+        } break;
+      default:
+        for (let x = 0; x < S; x += 32) { g.fillStyle = 'rgba(0,0,0,.045)'; g.fillRect(x, 0, 2, S); }
+    }
+  }, rep);
+  const shiny = ['silk', 'brocade', 'saree', 'sheer'].includes(kind);
+  return _cache[key] = new THREE.MeshStandardMaterial({ color:0xffffff, map:tex, bumpMap:tex, bumpScale:.6, roughness:rough ?? (shiny ? .42 : .85), metalness:shiny ? .12 : 0 });
+}
+// кожа: поры, лёгкие пятна тона
+function skinM(base) {
+  const key = 'skin' + base; if (_cache[key]) return _cache[key];
+  const tex = canvasTex(128, (g, S) => {
+    g.fillStyle = lt(base, .1); g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 900; i++) { g.fillStyle = rnd() > .5 ? 'rgba(255,230,210,.07)' : 'rgba(90,40,20,.08)'; g.fillRect(rnd() * S, rnd() * S, 2, 2); }
+    for (let i = 0; i < 30; i++) { g.fillStyle = 'rgba(70,30,15,.2)'; g.fillRect(rnd() * S, rnd() * S, 1, 1); }
+  }, [2, 2]);
+  return _cache[key] = new THREE.MeshStandardMaterial({ color:0xffffff, map:tex, roughness:.55 });
+}
+// волосы: прядки и блик
+function hairM(base) {
+  const key = 'hair' + base; if (_cache[key]) return _cache[key];
+  const tex = canvasTex(256, (g, S) => {
+    g.fillStyle = hx(base); g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 480; i++) {
+      g.globalAlpha = .22 + rnd() * .3; g.strokeStyle = rnd() > .5 ? lt(base, .42) : dk(base, .55); g.lineWidth = 1 + rnd() * 1.5;
+      const x = rnd() * S; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + (rnd() - .5) * 10, S); g.stroke();
+    }
+    g.globalAlpha = 1; const gr = g.createLinearGradient(0, 0, 0, S);
+    gr.addColorStop(.15, 'rgba(255,255,255,0)'); gr.addColorStop(.32, 'rgba(255,255,255,.22)'); gr.addColorStop(.5, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  }, [2, 1]);
+  return _cache[key] = new THREE.MeshStandardMaterial({ color:0xffffff, map:tex, bumpMap:tex, bumpScale:.4, roughness:.4 });
+}
+// мягкое цветное пятно (румянец, тени под глазами, блик)
+function blobM(col, op) {
+  const key = 'b' + col + op; if (_cache[key]) return _cache[key];
+  const cc = new THREE.Color(col), rgb = `${cc.r * 255 | 0},${cc.g * 255 | 0},${cc.b * 255 | 0}`;
+  const tex = canvasTex(64, (g, S) => {
+    const r = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    r.addColorStop(0, `rgba(${rgb},1)`); r.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = r; g.fillRect(0, 0, S, S);
+  }, [1, 1]);
+  return _cache[key] = new THREE.MeshBasicMaterial({ map:tex, transparent:true, opacity:op, depthWrite:false });
+}
+
+function buildHuman(c) {
+  const w = c.build, F = !!(c.fem || c.skirt);
+  const fat = c.fat || 0, mus = c.musc || 0, am = 1 + mus * .35 + fat * .15, fm = 1 + mus * .18 + fat * .08, lm = 1 + mus * .2 + fat * .22;
+  const root = new THREE.Group(), rig = new THREE.Group();
+  rig.scale.setScalar(c.height); root.add(rig);
+
+  /* ---------- материалы ---------- */
+  const trimHex = c.trim ?? 0xf2c14e;
+  const skin = skinM(c.skin);
+  const skin2 = c.mono ? skin : skinM(new THREE.Color(c.skin).lerp(new THREE.Color(0x7a3b2a), .12).getHex());   // кисти и предплечья темнее
+  const topFab = c.topFab || (c.skirt ? 'silk' : 'cotton');
+  const top = fab(c.top, topFab, trimHex, [2, 1]), bot = fab(c.bottom, c.botFab || 'cotton', trimHex, [3, 2]);
+  const torsoMat = fab(c.top, topFab, trimHex, [5, 1]).clone(); torsoMat.side = THREE.DoubleSide;
+  const gold = M(0xf2c14e, .3, .85), trim = M(trimHex, .35, .6), dark = M(0x1a1a1a, .5), white = M(0xffffff, .6);
+  const hair = hairM(c.hair), fh = hairM(c.fhair ?? c.hair);
+  const shoeCol = c.shoe ?? 0x2b2018, shoeM = M(shoeCol, .6), soleM = M(dk(shoeCol, .55), .8);
+
+  /* ---------- ноги: бедро > колено > голень > стопа ---------- */
+  const mkLeg = s => {
+    const hip = grp(rig, s * (.1 + fat * .02) * w, .95, 0);
+    const k = (c.wideLegs ? 1.45 : 1) * lm, mat = (c.skirt || c.bareLegs) ? skin : bot, lowM = (c.shorts || c.skirt || c.bareLegs) ? skin : bot;
+    put(hip, cyl(.088 * w * k, .066 * w * k, .48, mat), 0, -.24, 0);
+    const knee = grp(hip, 0, -.48, 0);
+    put(knee, sph(.066 * w * k, lowM));
+    put(knee, cyl(.064 * w * k, .044 * w * k, .47, lowM), 0, -.235, 0);
+    if (!c.skirt && !c.wideLegs && !c.shorts && !c.bareLegs) ring(knee, .05 * w, .012, M(lt(c.bottom, .18), .8), -.43, 1);   // подвёрнутая штанина
+    const foot = grp(knee, 0, -.47, 0, true);
+    put(foot, box(.095 * w, .055, .17, shoeM), 0, -.03, .035);
+    put(foot, sph(.05 * w, shoeM, 1, .6, 1.05), 0, -.03, .12);
+    put(foot, sph(.04 * w, M(lt(shoeCol, .22), .45), 1, .55, 1), 0, -.022, .135);   // светлая накладка
+    put(foot, box(.1 * w, .022, .19, soleM), 0, -.058, .045);                      // подошва
+    put(foot, box(.09 * w, .03, .04, soleM), 0, -.05, -.05);                       // каблук
+    if (c.sneaker) [-.01, .035, .08].forEach(z => put(foot, box(.08 * w, .006, .012, white), 0, .002, z));   // шнуровка
+    if (c.anklets) ring(foot, .05, .008, gold, 0, 1);
+    return { hip, knee };
+  };
+  const legP = mkLeg(1), legN = mkLeg(-1);
+  if (!c.skirt) put(rig, sph(.2 * w * (1 + fat * .25), bot, 1, .72, .78), 0, .96, 0);   // таз
+
+  /* ---------- юбка сари: складки и золотая кайма ---------- */
+  if (c.skirt) {
+    const R = c.skirtR * w;
+    put(rig, cyl(.22 * w, R, .9, fab(c.skirt, 'saree', trimHex, [3, 1]), 36), 0, .52, 0);
+    const pm = fab(dk(c.skirt, .3), 'silk', trimHex, [1, 1]), pr = .297 * w + .012;
+    for (let i = -4; i <= 4; i++) {
+      const a = i * .17, p = put(rig, box(.045 * w, .86, .02, pm), Math.sin(a) * pr, .52, Math.cos(a) * pr);
+      p.rotation.order = 'YXZ'; p.rotation.set(-.165, a, 0);
+    }
+    ring(rig, R * 1.005, .02, trim, .08, 1); ring(rig, R * .93, .01, trim, .22, 1);
+    if (c.kamar) ring(rig, .226 * w, .018, gold, .965, 1);                       // золотой пояс
+  }
+
+  /* ---------- верх тела: плавный торс и детали одежды ---------- */
+  const up = grp(rig, 0, .95, 0);
+  const L = c.tunic || 0, fl = c.flare || 0;
+  const prof = F
+    ? [[(.2 + fl) * w, -L - .02], [.225 * w, 0], [.17 * w, .2], [.215 * w, .5], [.19 * w, .66], [.09, .75]]
+    : [[(.2 + fl + fat * .05) * w, -L - .02], [(.21 + fat * .05) * w, 0], [(.195 + fat * .09 - mus * .01) * w, .2], [(.24 + mus * .035 + fat * .025) * w, .5], [(.21 + mus * .03) * w, .66], [.095, .75]];
+  const curve = new THREE.SplineCurve(prof.map(p => new THREE.Vector2(p[0], p[1])));
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(curve.getPoints(32), 36), torsoMat);
+  torso.scale.z = .7 + fat * .12; torso.geometry.userData.merged = true; torso.userData.keep = true; up.add(torso);            // остаётся отдельным мешем (дыхание)
+
+  const fz = (.17 + fat * .035 + mus * .01) * w;
+  ring(up, .097, .014, trim, .745, .85);                                      // воротник
+  if (F) [-1, 1].forEach(s => put(up, sph(.075 * w, top, 1, 1, .9), s * .075 * w, .5, .095 * w));   // грудь
+  if (c.placket) put(up, box(.035, .44, .012, trim), 0, .52, fz).rotation.x = -.12;
+  (c.buttons === 2 ? [-.045, .045] : c.buttons ? [0] : []).forEach(x =>
+    [.66, .54, .42, .3].forEach(y => put(up, sph(.014, gold), x, y, fz - (y > .6 ? .02 : y < .35 ? .015 : 0) + .006)));
+  if (c.hem && L > 0) ring(up, (.2 + fl + fat * .05) * w * 1.02, .016, trim, -L + .01, .7 + fat * .12);
+  if (c.belt) { ring(up, (.205 + fat * .06) * w, .022, M(c.belt, .4, .4), .12, .72 + fat * .12); put(up, box(.05, .04, .012, gold), 0, .12, (.148 + fat * .04) * w + .01); }
+  if (c.print) put(up, box(.13, .09, .006, M(c.print, .6)), 0, .46, fz);
+  if (c.necklace) { ring(up, .13, .012, gold, .7, .9); put(up, sph(.02, gold), 0, .6, .14 * w + .005); }
+  if (c.pearls) { ring(up, .15, .014, M(0xfff4e6, .2, .15), .66, .85); ring(up, .165, .014, M(0xfff4e6, .2, .15), .6, .85); }
+  if (c.brooch) { put(up, sph(.022, gold), -.1 * w, .6, fz + .002); put(up, sph(.012, M(0xc1121f, .2, .2)), -.1 * w, .6, fz + .02); }
+  if (!F && mus > .2) [-1, 1].forEach(sd => put(up, sph(.1 * w * (.8 + mus * .4), top, 1, .8, .6), sd * .09 * w, .52, fz * .62));   // грудные мышцы
+  if (c.epaulettes) [-1, 1].forEach(s => put(up, box(.1 * w, .02, .08, gold), s * .22 * w, .715, 0));
+  if (c.sash) {                                                               // шарф через плечо
+    const g = grp(up, 0, .42, 0, true); g.rotation.z = .5;
+    const t = tor(.235 * w, .04, fab(c.sash, 'sheer', trimHex, [8, 1], .5), Math.PI / 2); t.scale.set(1, .74, 2.2); put(g, t);
+    [-.085, .085].forEach(dy => { const e = tor(.238 * w, .008, trim, Math.PI / 2); e.scale.y = .74; put(g, e, 0, dy, 0); });
+    put(up, box(.4 * w, .76, .035, fab(c.back || c.sash, 'sheer', trimHex, [2, 2], .5)), 0, .28, -.19 * w);
+    put(up, box(.4 * w, .025, .04, trim), 0, -.09, -.19 * w);
+    for (let i = -4; i <= 4; i++) put(up, cyl(.008, .004, .05, gold, 6), i * .045 * w, -.125, -.19 * w);   // кисточки
+  }
+  if (c.cape) {                                                               // плащ ГГ
+    put(up, box(.6 * w, 1.1, .035, fab(c.cape, 'brocade', trimHex, [2, 2], .45)), 0, .2, -.2 * w).rotation.x = .08;
+    put(up, box(.57 * w, 1.07, .01, M(dk(c.cape, .5), .6)), 0, .2, -.2 * w + .02).rotation.x = .08;
+    [-1, 1].forEach(s => put(up, sph(.025, gold), s * .17 * w, .7, -.12 * w));
+  }
+  put(up, cyl(.05 * (1 + mus * .25 + fat * .2), .058 * (1 + mus * .25 + fat * .2), .15, skin), 0, .8, 0);                               // шея
+
+  /* ---------- руки: плечо > локоть > кисть с пальцами и ногтями ---------- */
+  const mkArm = s => {
+    const sh = grp(up, s * ((F ? .2 : .235) * w + .045 + mus * .035), .66, 0), wa = w * am, wf = w * fm;
+    const sv = (c.sleeve ?? .4) * .59, su = Math.min(sv, .3), sl = Math.max(0, sv - .3);
+    put(sh, sph(.072 * wa, top));
+    put(sh, cyl(.052 * wa, .044 * wa, .3, skin), 0, -.15, 0);
+    if (mus > .2 && !(c.sleeve > 0)) put(sh, sph(.05 * wa * (1 + mus * .3), skin, 1, 1.5, 1), 0, -.12, .02);   // бицепс
+    if (su > 0) put(sh, cyl(.06 * wa, .054 * wa, su, top), 0, -su / 2, 0);
+    const el = grp(sh, 0, -.3, 0);
+    put(el, sph(.046 * wf, sl > 0 ? top : skin2));
+    put(el, cyl(.043 * wf, .031 * wf, .29, skin2), 0, -.145, 0);
+    if (sl > 0) put(el, cyl(.05 * wf, .045 * wf, sl, top), 0, -sl / 2, 0);
+    if (c.cuffs && sl > .27) ring(el, .047 * w, .01, trim, -.27, 1);
+    if (c.bangles) {
+      const bm = c.bangleCol ? M(c.bangleCol, .3, .9) : gold, n = c.bangleAlt ? 5 : 3;
+      for (let i = 0; i < n; i++) ring(el, .038, .007, (i % 2 && c.bangleAlt) ? M(c.bangleAlt, .35, .3) : bm, -.25 + i * .012, 1);
+    }
+    if (c.watch) { ring(el, .037 * w, .007, dark, -.24, 1); put(el, box(.012, .034, .034, M(0x333840, .3, .6)), s * .038 * w, -.24, 0); }
+    const hand = grp(el, 0, -.29, 0, true);
+    put(hand, box(.07, .08, .03, skin2), 0, -.04, 0);
+    const nail = M(lt(c.skin, .35), .3);
+    [[-.027, .05], [-.009, .064], [.009, .06], [.027, .046]].forEach(([x, l]) => {
+      const g = grp(hand, x, -.08, 0, true); g.rotation.x = -.25;
+      put(g, cyl(.011, .009, l, skin2, 8), 0, -l / 2, 0); put(g, sph(.009, skin2), 0, -l, 0);
+      put(g, box(.004, .014, .01, nail), s * .008, -l + .004, 0);                      // ноготь
+    });
+    const th = grp(hand, -s * .036, -.03, .01, true); th.rotation.set(-.3, 0, -s * .5);
+    put(th, cyl(.012, .009, .05, skin2, 8), 0, -.025, 0);
+    return { sh, el };
+  };
+  const armP = mkArm(1), armN = mkArm(-1);
+
+  /* ---------- голова и лицо ---------- */
+  const head = grp(up, 0, .8, 0);
+  put(head, sph(.16, skin, .95 * (1 + fat * .06), 1.12, 1, true), 0, .17, 0);                  // череп
+  put(head, sph(.12, skin, (F ? .88 : .96) * (1 + fat * .15), .9, 1, true), 0, .08, .025);       // челюсть
+  put(head, sph(.045, skin, 1.1, .8, .9, true), 0, .02, .1);                 // подбородок
+  const lipM = M(F ? 0xb23a4e : new THREE.Color(c.skin).multiplyScalar(.7).getHex(), .4);
+  const eyeW = M(c.mono ? 0xe6e6e6 : 0xf5f1ea, .3), iris = M(c.mono ? 0x555555 : 0x3b2412, .25), amber = M(c.mono ? 0x808080 : 0x8a5a22, .3), glint = new THREE.MeshBasicMaterial({ color:0xffffff });
+  const lids = [], irises = [];
+  [-1, 1].forEach(s => {
+    const ex = s * .058;
+    put(head, sph(.025, eyeW, 1.15, .8, .6, true), ex, .19, .14);            // белок
+    const ir = grp(head, ex, .19, 0);                                          // группа взгляда (смещается)
+    put(ir, sph(.0125, iris, 1, 1, .5, true), 0, 0, .153);
+    put(ir, sph(.009, amber, 1, 1, .5), 0, 0, .1545);
+    put(ir, sph(.0065, dark), 0, 0, .157);
+    put(ir, sph(.003, glint), s * .003, .004, .159);
+    irises.push({ g:ir, base:ex });
+    const lid = sph(.027, skin, 1.15, 1, .72, true); lid.userData.keep = true;   // моргающее веко
+    put(head, lid, ex, .222, .146); lids.push(lid);
+    put(head, box(.052, .008, .012, F ? dark : fh), ex, .207, .148).rotation.z = -s * .12;   // ресницы / веко
+    put(head, box(.058, F ? .009 : .015, .012, fh), ex, .235, .147).rotation.z = -s * .14;   // бровь
+    put(head, sph(.03, skin, .5, 1, .8), s * .152, .17, -.005);              // ухо
+    put(head, sph(.013, M(new THREE.Color(c.skin).multiplyScalar(.7).getHex(), .6), .5, 1, .6), s * .157, .17, .006);   // внутри уха
+    if (c.earrings) {                                                         // джумка
+      put(head, sph(.012, gold), s * .158, .125, 0);
+      put(head, cyl(.004, .02, .034, gold, 10), s * .158, .1, 0); put(head, sph(.007, gold), s * .158, .078, 0);
+    }
+    if (c.glasses) {
+      put(head, tor(.04, .005, dark, 0, 20), ex, .19, .16);
+      const lens = new THREE.Mesh(G('lens', () => new THREE.CircleGeometry(.04, 20)), M(0x99ccff, .1)); lens.material.transparent = true; lens.material.opacity = .15;
+      lens.userData.nosh = true; put(head, lens, ex, .19, .161);
+      put(head, box(.006, .006, .15, dark), s * .108, .195, .085);
+    }
+    put(head, sph(.014, skin), s * .02, .13, .155);                           // крылья носа
+    put(head, sph(.006, M(0x2a120c, .6), 1, 1, .8), s * .011, .12, .179);     // ноздри
+    put(head, sph(.004, M(0x4a1a1a, .5)), s * .027, .091, .152);              // уголки рта
+    if (c.nosepin && s > 0) put(head, sph(.006, gold), s * .022, .133, .173);
+    if (c.nosering && s > 0) put(head, tor(.012, .002, gold, 0, 16), s * .026, .124, .17);
+    if (c.mustache) put(head, sph(.022, fh, 1.7, .55, .8), s * .026, .116, .158).rotation.z = -s * .3;
+    if (c.beard) put(head, sph(.05, fh, .55, 1.1, .9), s * .105, .08, .06);
+  });
+  if (c.glasses) put(head, box(.04, .006, .006, dark), 0, .195, .162);
+  put(head, box(.022, .06, .02, skin), 0, .17, .15).rotation.x = .28;         // переносица
+  put(head, sph(.022, skin, 1, .9, 1, true), 0, .133, .165);                  // кончик носа
+  put(head, sph(.02, lipM, 2, .5, .8), 0, .1, .15);                           // верхняя губа
+  put(head, sph(.02, lipM, 1.75, .6, .85), 0, .082, .148);                    // нижняя губа
+  put(head, box(.05, .004, .008, M(c.mono ? 0x555555 : 0x4a1a1a)), 0, .091, .164);                // линия рта
+  if (c.bindi) put(head, sph(.011, M(0xd10f2f)), 0, .258, .143);
+  if (c.tilak) put(head, box(.008, .04, .006, M(0xd32f2f, .7)), 0, .25, .143).rotation.x = .1;
+  if (c.tikka) { put(head, sph(.011, gold), 0, .232, .147); put(head, sph(.006, M(0xc1121f, .2, .3)), 0, .232, .158); }
+  if (c.beard) put(head, sph(.082, fh, 1.15, .95, .75), 0, .035, .075);
+
+  /* мягкие тени, румянец, блики и щетина (плоские пятна, не отбрасывают тень) */
+  const skinDark = new THREE.Color(c.skin).multiplyScalar(.55).getHex();
+  const blob = (parent, col, op, bw, bh, x, y, z, ry = 0) => {
+    const m = new THREE.Mesh(G('p' + bw + '|' + bh, () => new THREE.PlaneGeometry(bw, bh)), blobM(col, op)); m.rotation.y = ry; m.userData.nosh = true;
+    return put(parent, m, x, y, z);
+  };
+  [-1, 1].forEach(s => {
+    blob(head, c.mono ? 0x909090 : F ? 0xe0607a : 0xc9604a, c.mono ? .12 : F ? .38 : .24, .075, .06, s * .088, .128, .129, s * .55);
+    blob(head, skinDark, .28, .055, .028, s * .058, .163, .151, s * .15);
+    if (F) put(head, box(.048, .005, .008, dark), s * .058, .173, .148).rotation.z = -s * .08;   // подводка
+  });
+  blob(head, 0xffffff, .12, .1, .05, 0, .268, .14);
+  blob(head, c.mono ? 0x909090 : 0xd9604a, .22, .04, .035, 0, .134, .19);
+  blob(head, 0xffffff, .28, .03, .012, 0, .08, .168);
+  blob(up, skinDark, .4, .13, .07, 0, .79, .062);
+  if (c.stubble) {
+    const st = sph(.123, M(0x24160f, .9), .96, .9, 1); st.material = new THREE.MeshBasicMaterial({ color:0x24160f, transparent:true, opacity:.2, depthWrite:false });
+    st.userData.nosh = true; put(head, st, 0, .08, .025);
+  }
+
+  /* ---------- причёски ---------- */
+  const cap = (k = 1) => {
+    const m = new THREE.Mesh(G('cap', () => new THREE.SphereGeometry(.17, 24, 16, 0, Math.PI * 2, 0, Math.PI * .6)), hair);
+    m.scale.set(.98 * k, 1.12 * k, 1.04 * k); m.rotation.x = -.22; return put(head, m, 0, .185, -.015);
+  };
+  switch (c.hairStyle) {
+    case 'short':
+      cap(); put(head, sph(.06, hair, 1.4, .7, 1), 0, .335, .05);
+      [-1, 0, 1].forEach(i => put(head, sph(.04, hair, 1, .6, .8), i * .055, .275, .1));                 // чёлка
+      [-1, 1].forEach(s => put(head, box(.02, .07, .06, hair), s * .15, .2, 0)); break;
+    case 'buzz': cap(.985); break;                                         // под ноль
+    case 'mohawk': cap(.93); for (let i = 0; i < 9; i++) put(head, sph(.045, hair, .6, 1.5, .9), 0, .33 - Math.abs(i - 4) * .012, .1 - i * .028); break;
+    case 'long':
+      cap(); put(head, sph(.15, hair, 1, 2.1, .7), 0, -.1, -.07); put(head, sph(.13, hair, 1, 2.3, .6), -.035, -.16, -.095);
+      [-1, 1].forEach(s => put(head, cyl(.028, .02, .42, hair, 10), s * .145, -.08, .03)); break;
+    case 'bun':
+      cap(); put(head, sph(.075, hair), 0, .34, -.09); put(head, tor(.07, .01, M(0xe0457b), 0, 16), 0, .31, -.09);
+      [-1, 1].forEach(s => put(head, sph(.03, hair, .7, 1.5, .8), s * .14, .17, .04)); break;
+    case 'braid':
+      cap(); put(head, sph(.12, hair, 1, 1.2, .6), 0, .1, -.085);
+      for (let i = 0; i < 9; i++) put(head, sph(.04 - i * .002, hair, 1, .85, 1), (i % 2 ? .008 : -.008), -.02 - i * .058, -.17 - i * .004);
+      put(head, sph(.03, M(0xe0457b)), 0, -.55, -.2); break;
+    case 'curly':
+      cap(1.04);
+      for (let i = 0; i < 22; i++) {
+        const a = i * 2.4, ph = .35 + ((i * 37) % 10) / 10 * .9;
+        const x = sm(ph) * co(a) * .15, y = .19 + co(ph) * .17, z = sm(ph) * sm(a) * .15 - .01;
+        if (z < .09) put(head, sph(.05, hair), x, y, z);
+      } break;
+    case 'turban': {
+      const t = fab(c.hair, 'turban', trimHex, [2, 1], .9);
+      put(head, sph(.185, t, 1, .9, 1.06), 0, .23, -.01);
+      for (let i = 0; i < 4; i++) {
+        const r = tor(.165 - i * .008, .04, t, 0); r.scale.y = 1.1;
+        r.rotation.set(Math.PI / 2 + (i - 1.5) * .12, 0, (i % 2 ? 1 : -1) * .08); put(head, r, 0, .17 + i * .05, -.01);
+      }
+      put(head, sph(.07, t, 1, .8, 1), 0, .4, 0); break;
+    }
+  }
+
+  /* ---------- контактная тень и невидимая зона клика ---------- */
+  const ct = new THREE.Mesh(new THREE.PlaneGeometry(1.5 * w * c.height, 1.5 * w * c.height), blobM(0x000000, .45));
+  ct.rotation.x = -Math.PI / 2; ct.position.y = .012; ct.userData.nosh = true; root.add(ct);
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(.5 * w, .5 * w, 2.2 * c.height, 8), new THREE.MeshBasicMaterial({ visible:false }));
+  hit.position.y = 1.1 * c.height; root.add(hit);
+
+  /* ---------- склейка неподвижных частей и тени ---------- */
+  [rig, up, head, armP.sh, armP.el, armN.sh, armN.el, legP.hip, legP.knee, legN.hip, legN.knee].forEach(bake);
+  root.traverse(o => { if (o.isMesh && o !== hit) { o.castShadow = !o.userData.nosh; o.receiveShadow = !o.userData.nosh; } });
+  return { root, rig, up, head, torso, armP, armN, legP, legN, hit, lids, irises, tz:.7 + fat * .12 };
+}
+
+
+const texWH = (w, h, draw) => {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+};
+// оштукатуренная стена: пятна, потёки от дождя, грязь у цоколя
+function wallM(hex) {
+  const k = 'w' + hex; if (_cache[k]) return _cache[k];
+  const tex = canvasTex(256, (g, S) => {
+    g.fillStyle = hx(hex); g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 40; i++) { g.fillStyle = (rnd() > .5 ? 'rgba(255,255,255,' : 'rgba(0,0,0,') + (.03 + rnd() * .05) + ')'; g.beginPath(); g.arc(rnd() * S, rnd() * S, 10 + rnd() * 40, 0, 7); g.fill(); }
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * S, h = 40 + rnd() * 120, gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, 'rgba(40,30,20,.28)'); gr.addColorStop(1, 'rgba(40,30,20,0)'); g.fillStyle = gr; g.fillRect(x, 0, 2 + rnd() * 4, h);
+    }
+    g.fillStyle = 'rgba(60,50,40,.3)'; g.fillRect(0, S * .94, S, S * .06);
+  }, [2, 1]);
+  return _cache[k] = new THREE.MeshStandardMaterial({ color:0xffffff, map:tex, bumpMap:tex, bumpScale:.4, roughness:.95 });
+}
+
+function neonM(lines, col) {
+  const k = 'nn' + lines.join('|') + col; if (_cache[k]) return _cache[k];
+  const tex = texWH(512, 128, (g, w, h) => {
+    g.fillStyle = '#12001a'; g.fillRect(0, 0, w, h); g.shadowColor = hx(col); g.shadowBlur = 18; g.fillStyle = hx(col); g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((t, i) => { g.font = 'bold ' + (lines.length > 1 ? (i ? 38 : 56) : 70) + 'px "Noto Sans Devanagari",sans-serif'; g.fillText(t, w / 2, h * (lines.length > 1 ? (i ? .76 : .32) : .5)); });
+  });
+  return _cache[k] = new THREE.MeshStandardMaterial({ map:tex, emissiveMap:tex, emissive:0xffffff, emissiveIntensity:1.4, roughness:.5 });
+}
+
+/* ============================================================
+   АНИМАЦИИ: pose() возвращает целевые углы всех суставов,
+   updateActor() плавно подтягивает текущие значения к целевым.
+   Суставы: плечо (X,Z), локоть (Ex,Ez), бедро (lpx), колено (kp), корпус, голова
+   ============================================================ */
+function pose(a, t) {
+  const p = Object.assign(TG, DEF);   // переиспользуем один объект, без мусора в памяти
+  switch (a) {
+    case 'idle':
+      p.br = sm(t * 1.6) * .015; p.ux = sm(t * 1.6) * .012; p.uz = sm(t * .8) * .02; p.hy = sm(t * .7) * .25;
+      p.pZ = .09 + sm(t * 1.6) * .015; p.nZ = -p.pZ; break;
+    case 'wave':
+      p.pZ = 1.45; p.pEx = 0; p.pEz = 1.3 + sm(t * 9) * .45; p.hz = .1; p.hy = .15; p.uz = -.05; break;
+    case 'walk': {
+      const s = sm(t * 6), c = co(t * 6);
+      p.lpx = s * .6; p.lnx = -s * .6; p.kp = pos(-c) * .8 + .05; p.kn = pos(c) * .8 + .05;
+      p.pX = -s * .5; p.nX = s * .5; p.pEx = -.3 - pos(s) * .45; p.nEx = -.3 - pos(-s) * .45;
+      p.by = Math.abs(s) * .04; p.uy = s * .12; p.hy = -s * .08; break;
+    }
+    case 'jump': {
+      const s = sm(t * 4), h = pos(s);
+      p.by = s > 0 ? h * .75 : s * .2;
+      p.lpx = p.lnx = s < 0 ? s * .8 : -h * .5; p.kp = p.kn = s < 0 ? -s * .9 : h * .7;
+      p.pZ = .4 + h * 1.9; p.nZ = -p.pZ; p.pEz = h * .3; p.nEz = -h * .3;
+      p.pX = p.nX = s < 0 ? -s * .7 : 0; p.ux = s < 0 ? -s * .25 : -.08 * h; break;
+    }
+    case 'dance': {
+      const s = sm(t * 5), c = co(t * 5);
+      p.by = Math.abs(s) * .07; p.ry = sm(t * 2.5) * .4; p.uy = sm(t * 2.5) * .3; p.uz = s * .1; p.hz = s * .15;
+      p.pZ = 1.3 + s * .4; p.pEz = 1.1 + c * .6; p.nZ = -(1.3 - s * .4); p.nEz = -(1.1 - c * .6);
+      p.pX = c * .3; p.nX = -c * .3; p.lpx = s * .3; p.lnx = -s * .3; p.kp = pos(-s) * .5; p.kn = pos(s) * .5; break;
+    }
+    case 'seated': Object.assign(p, SEAT); p.hy = sm(t * .8) * .1; p.br = sm(t * 1.6) * .012; break;
+    case 'drive': Object.assign(p, SEAT); p.ux = .05; p.hy = sm(t * .6) * .04; p.pX = -.75 + sm(t * 1.3) * .03; break;
+    case 'enter': Object.assign(p, SEAT, { ux:.45, pX:-.5, nX:-.5, pEx:-.3, nEx:-.3, lpx:-.9, lnx:-.5, kp:.5, kn:.9 }); break;
+    case 'closeDoor': Object.assign(p, SEAT, { ux:.12, uy:.3, pX:-.3, pZ:1.35, pEx:-.35, pEz:.2 }); break;
+    case 'startled': Object.assign(p, SEAT, { ux:-.2, hx:-.15, pX:-.5, nX:-.5, pEx:-1.7, nEx:-1.7, pZ:.3, nZ:-.3, br:sm(t * 18) * .03, uz:sm(t * 20) * .02 }); break;
+    case 'reach': p.ux = .15; p.pX = -1.2; p.pEx = -.3; p.pZ = .25; p.lpx = .2; p.lnx = -.15; p.kp = .15; p.br = sm(t * 3) * .02; break;
+    case 'pull':
+      p.ux = -.15 + sm(t * 6) * .12; p.pX = -1.0 + sm(t * 6) * .3; p.nX = p.pX; p.pEx = -.9; p.nEx = -.9;
+      p.pZ = .15; p.nZ = -.15; p.lpx = .35; p.lnx = -.25; p.kp = .35; p.kn = .2; p.hx = .1; break;
+    case 'menace':
+      p.ux = .1; p.pX = -.4; p.nX = -.4; p.pEx = -1.3; p.nEx = -1.3; p.br = sm(t * 3) * .02; p.hy = sm(t * 1.2) * .08; break;
+    case 'shove': p.ux = .3; p.pX = -1.55; p.nX = -1.55; p.pEx = -.1; p.nEx = -.1; p.pZ = .1; p.nZ = -.1; p.lpx = .3; p.lnx = -.2; p.kp = .3; break;
+    case 'pulled': {
+      const q = sm(t * 8);
+      p.ux = .25 + sm(t * 7) * .25; p.uy = sm(t * 6) * .35; p.uz = sm(t * 9) * .2; p.hz = sm(t * 10) * .2; p.hx = .2;
+      p.pZ = 1 + q * .8; p.pX = sm(t * 7) * .8; p.pEx = -.8 - sm(t * 9) * .5;
+      p.nZ = -(1 + sm(t * 9) * .8); p.nX = -q * .8; p.nEx = -.8 - sm(t * 7) * .5;
+      p.lpx = q * .7 - .6; p.lnx = -q * .7 - .6; p.kp = pos(q) * .9 + .3; p.kn = pos(-q) * .9 + .3; break;
+    }
+    case 'pulledFear':
+      p.ux = .35; p.hx = .25; p.pZ = .7; p.nZ = -.7; p.pX = p.nX = -.4; p.pEx = p.nEx = -1.4;
+      p.lpx = -.5; p.lnx = -.3; p.kp = .4; p.kn = .6; p.br = sm(t * 18) * .03; p.uz = sm(t * 14) * .03; break;
+    case 'fight': {
+      const q = sm(t * 10);
+      p.ux = .3 + q * .08; p.hx = .1; p.pX = -1.5 + q * .2; p.nX = -1.4 - q * .2; p.pEx = p.nEx = -.2; p.pZ = .15; p.nZ = -.15;
+      p.lpx = sm(t * 8) * .4; p.lnx = -sm(t * 8) * .4; p.kp = p.kn = .25; p.by = Math.abs(sm(t * 8)) * .04; break;
+    }
+    case 'fall':
+      p.rx = -1.45; p.by = .17; p.pZ = .9; p.nZ = -.9; p.pEx = p.nEx = -.3; p.lpx = -.2; p.lnx = -.1; p.kp = .5; p.kn = .2; p.hx = -.3; break;
+    case 'kneel':
+      p.by = -.4; p.lpx = -1.3; p.kp = 1.5; p.lnx = -.5; p.kn = 1.4; p.ux = .2; p.hx = .3; p.pX = -.6; p.nX = -.3; p.pEx = p.nEx = -.4; break;
+    case 'fear':
+      p.by = -.1; p.ux = .4; p.hx = .3; p.pX = p.nX = -2.4; p.pEx = p.nEx = -1.2; p.lpx = p.lnx = -.4; p.kp = p.kn = .7; p.uz = sm(t * 25) * .04; break;
+    case 'run': {
+      const q = sm(t * 12), c2 = co(t * 12);
+      p.lpx = q * .95; p.lnx = -q * .95; p.kp = pos(-c2) * 1.1 + .1; p.kn = pos(c2) * 1.1 + .1;
+      p.pX = -q * .8; p.nX = q * .8; p.pEx = p.nEx = -.9; p.pZ = .8 + sm(t * 12 + 1) * .3; p.nZ = -.8 - sm(t * 12) * .3;
+      p.ux = .2; p.by = Math.abs(q) * .1; p.hz = q * .12; break;
+    }
+    case 'shake': p.pZ = 1.5; p.pEz = 1.1 + sm(t * 10) * .25; p.hz = sm(t * 10) * .1; p.hx = .1; p.uy = sm(t * 5) * .15; break;
+    case 'jog': {
+      const q = sm(t * 9), c3 = co(t * 9);
+      p.lpx = q * .8; p.lnx = -q * .8; p.kp = pos(-c3) + .1; p.kn = pos(c3) + .1;
+      p.pX = -q * .7; p.nX = q * .7; p.pEx = p.nEx = -1.0; p.ux = .12; p.by = Math.abs(q) * .05; break;
+    }
+    case 'bench': {                                    // лёжа на лавке, жмёт штангу
+      const u2 = .5 - .5 * co(t * 3);
+      p.rx = -1.45; p.lpx = p.lnx = -.3; p.kp = p.kn = 1.45; p.pX = p.nX = -1.5; p.pEx = p.nEx = -1.55 * (1 - u2); p.pZ = .25; p.nZ = -.25; p.hx = .1; break;
+    }
+    case 'curl': {                                     // подъём гантелей на бицепс
+      const u1 = .5 - .5 * co(t * 3), u2 = .5 + .5 * co(t * 3);
+      p.pX = p.nX = -.1; p.pEx = -.15 - 1.9 * u1; p.nEx = -.15 - 1.9 * u2; p.ux = -.05; p.hy = sm(t) * .1; break;
+    }
+    case 'eat': {
+      const u1 = .5 - .5 * co(t * 2.4);
+      p.pX = -.7 * u1; p.pEx = -.2 - 2.0 * u1; p.hx = -.12 * u1; p.hy = sm(t * 6) * .05 * u1; p.ux = .05; break;
+    }
+    case 'cut': p.pX = -1.55; p.pEx = -.6 + sm(t * 14) * .15; p.nX = -1.3; p.nEx = -1.0; p.hz = sm(t * 2) * .05; p.ux = .08; break;
+    case 'seatedRest': Object.assign(p, SEAT, { pX:-.3, nX:-.3, pEx:-.9, nEx:-.9, pZ:.2, nZ:-.2, ux:0 }); break;
+    case 'leadWalk': {                                 // ведёт за руку, оглядывается
+      const s2 = sm(t * 5.5);
+      p.lpx = s2 * .5; p.lnx = -s2 * .5; p.kp = pos(-co(t * 5.5)) * .6 + .05; p.kn = pos(co(t * 5.5)) * .6 + .05;
+      p.pX = .9; p.pEx = -.1; p.nX = s2 * .35; p.hy = .35; p.hz = .1; p.by = Math.abs(s2) * .03; break;
+    }
+    case 'followWalk': {
+      const s2 = sm(t * 5.5);
+      p.lpx = s2 * .5; p.lnx = -s2 * .5; p.kp = pos(-co(t * 5.5)) * .6 + .05; p.kn = pos(co(t * 5.5)) * .6 + .05;
+      p.pX = -.85; p.pEx = -.25; p.nX = s2 * .35; p.by = Math.abs(s2) * .03; break;
+    }
+    case 'poleDance': {                                  // танец у шеста: рука держит шест, бёдра качаются
+      const s2 = sm(t * 2.2);
+      p.pX = -2.9; p.pEx = -.15; p.nZ = -.8; p.nEx = -1.7; p.nX = -.2; p.ux = -.12; p.uy = s2 * .3; p.uz = sm(t * 2.2 + 1) * .12; p.hz = s2 * .12; p.hx = -.1;
+      p.lpx = -.35 + s2 * .35; p.lnx = -.1 - s2 * .35; p.kp = pos(s2) * .8; p.kn = pos(-s2) * .8; p.by = Math.abs(sm(t * 1.1)) * .03; break;
+    }
+    case 'dance2': {                                     // быстрый клубный танец
+      const q = sm(t * 6), c3 = co(t * 6);
+      p.by = Math.abs(q) * .08; p.pZ = 1.5 + q * .9; p.nZ = -(1.5 - q * .9); p.pEz = .6 * c3; p.nEz = -.6 * c3; p.uz = q * .12; p.uy = sm(t * 3) * .3;
+      p.lpx = q * .3; p.lnx = -q * .3; p.kp = pos(-q) * .6; p.kn = pos(q) * .6; p.hz = q * .15; break;
+    }
+    case 'dance3': {                                     // плавный танец с поднятыми руками
+      const q = sm(t * 2.6), c3 = co(t * 2.6);
+      p.pZ = 2.6 + q * .3; p.nZ = -(2.6 - q * .3); p.pEz = .5; p.nEz = -.5; p.uy = q * .45; p.uz = c3 * .12; p.by = -.04 + Math.abs(c3) * .05; p.kp = p.kn = .35 + c3 * .25;
+      p.lpx = -.15 + q * .15; p.lnx = -.15 - q * .15; p.hz = q * .2; p.hx = -.1; break;
+    }
+    case 'sway': {                                       // плавный танец: рука в волосах, бёдра качаются
+      const q = sm(t * 2.4), c3 = co(t * 2.4);
+      p.uy = q * .4; p.uz = c3 * .1; p.pX = -2.2; p.pEx = -1.6; p.pZ = .2; p.nZ = -.5 - q * .2; p.nEx = -.3; p.hz = q * .18; p.hx = -.1;
+      p.lpx = q * .2; p.lnx = -q * .2; p.kp = .2 + pos(-q) * .3; p.kn = .2 + pos(q) * .3; p.by = -.03 + Math.abs(c3) * .03; break;
+    }
+    case 'bow': {
+      const b = clamp(sm(t * 1.2) * 1.8, 0, 1);
+      p.ux = b * 1.05; p.hx = b * .25;
+      p.pX = -.5 * b; p.nX = -.5 * b; p.pEx = -.15 - 1.8 * b; p.nEx = p.pEx;
+      p.pZ = .15 - .45 * b; p.nZ = -p.pZ; break;
+    }
+  }
+  return p;
+}
+
+function updateActor(a, t, dt) {
+  const tg = pose(a.anim, t + a.phase), k = 1 - Math.exp(-dt * 9), c = a.cur;
+  tg.hy += a.look * (a.anim === 'idle' || a.anim === 'wave' ? .55 : .12);   // голова следит за камерой
+  for (const key in c) c[key] += (tg[key] - c[key]) * k;
+  a.rig.position.y = c.by; a.rig.rotation.set(c.rx, c.ry, 0);
+  a.up.rotation.set(c.ux, c.uy, c.uz);
+  a.torso.scale.set(1 + c.br, 1, a.tz * (1 + c.br));
+  a.head.rotation.set(c.hx, c.hy, c.hz);
+  a.armP.sh.rotation.set(c.pX, 0, c.pZ); a.armP.el.rotation.set(c.pEx, 0, c.pEz);
+  a.armN.sh.rotation.set(c.nX, 0, c.nZ); a.armN.el.rotation.set(c.nEx, 0, c.nEz);
+  a.legP.hip.rotation.x = c.lpx; a.legP.knee.rotation.x = c.kp;
+  a.legN.hip.rotation.x = c.lnx; a.legN.knee.rotation.x = c.kn;
+  const gz = a.look * .007;                                                  // взгляд в сторону камеры
+  a.irises.forEach(e => { e.g.position.x = e.base + gz; });
+  if (t > a.nextBlink) { a.bt = t; a.nextBlink = t + 2 + Math.random() * 3.5; }   // моргание
+  const d = t - a.bt, b = d < .16 ? sm(d / .16 * Math.PI) : 0;
+  a.lids.forEach(l => { l.position.y = .222 - b * .032; l.scale.y = .08 + b * .92; });
+}
+
+
+const audio = { ctx:null, gain:null, step:0, next:0, vol:0 };
+function audioStart() {
+  if (audio.ctx) { if (audio.ctx.resume) audio.ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  const c = audio.ctx = new AC(); audio.gain = c.createGain(); audio.gain.gain.value = 0; audio.gain.connect(c.destination); audio.next = c.currentTime + .1; setInterval(audioSched, 50);
+}
+function tone(type, f0, f1, dur, vol, t) {
+  const c = audio.ctx, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g); g.connect(audio.gain); o.start(t); o.stop(t + dur + .02);
+}
+const BASS = [55, 0, 0, 55, 0, 0, 65, 0, 0, 0, 49, 0, 55, 0, 0, 0];
+function audioSched() {
+  const c = audio.ctx; if (!c) return;
+  while (audio.next < c.currentTime + .25) {
+    const i = audio.step % 16, t = audio.next;
+    if (i % 4 === 0) tone('sine', 160, 45, .2, .9, t);
+    if (i % 2 === 1) tone('square', 7000, 6000, .03, .05, t);
+    if (i % 8 === 4) tone('triangle', 1800, 900, .12, .25, t);
+    if (BASS[i]) tone('sawtooth', BASS[i] * 2, BASS[i] * 2, .18, .22, t);
+    audio.step++; audio.next += 60 / 126 / 4;
+  }
+}
+
+
+/* ============================================================
+   КЛУБ: пол с подсветкой, сцена с шестами, подиумы, бар, диваны, шар, лучи
+   ============================================================ */
+const Bx = (g, x, y, z, sx, sy, sz, mat) => put(g, box(sx, sy, sz, mat), x, y, z);
+const Cy = (g, x, y, z, rt, rb, h, mat, seg = 14) => put(g, cyl(rt, rb, h, mat, seg), x, y, z);
+const steelM = M(0xb0b6bd, .3, .8), blkM = M(0x151515, .6), goldM = M(0xf2c14e, .3, .85);
+const tileMats = [0xff2d95, 0x22d3ee, 0xffb300, 0x8e24aa].map(c => new THREE.MeshStandardMaterial({ color:0x110018, emissive:c, emissiveIntensity:.8, roughness:.3 }));
+const ledEdge = new THREE.MeshStandardMaterial({ color:0x220010, emissive:0xff2d95, emissiveIntensity:2 });
+const screenTex = texWH(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#ff2d95'); gr.addColorStop(.5, '#22d3ee'); gr.addColorStop(1, '#8e24aa'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.35)'; for (let x = 0; x < w; x += 12) g.fillRect(x, 0, 5, h); });
+const screenM = new THREE.MeshStandardMaterial({ map:screenTex, emissiveMap:screenTex, emissive:0xffffff, emissiveIntensity:1.2 });
+const HW = 11, HD = 8, OBS = [];
+const VIPS = [{ cz:-3.0, neon:0xff2d95, dancer:'Ишита' }, { cz:5.6, neon:0x22d3ee, dancer:'Мира' }];
+const dyn = new THREE.Group(); scene.add(dyn);
+const club = { ball:null, beams:[] };
+(function buildClub() {
+  const inter = new THREE.Group(); inter.userData.static = true; scene.add(inter);
+  const g = grp(inter, 0, 0, 0, true), H = 4.6, wm = wallM(0x1c1028);
+  put(g, box(HW * 2, .2, HD * 2, new THREE.MeshStandardMaterial({ color:0x0e0814, roughness:.25, metalness:.4 })), 0, -.1, 0);
+  Bx(g, 0, H / 2, -HD - .15, HW * 2 + .6, H, .3, wm); Bx(g, HW + .15, H / 2, 0, .3, H, HD * 2, wm);
+  [[-5.95, 4.1], [1.3, 6.8], [7.4, 1.8]].forEach(([zc, len]) => Bx(g, -HW - .15, H / 2, zc, .3, H, len, wm));            // левая стена с проёмами в VIP
+  VIPS.forEach(v => Bx(g, -HW - .15, 2.7 + (H - 2.7) / 2, v.cz, .3, H - 2.7, 1.8, wm));
+  const sw = (HW * 2 - 2.6) / 2; [-1, 1].forEach(sd => Bx(g, sd * (1.3 + sw / 2), H / 2, HD + .15, sw, H, .3, wm)); Bx(g, 0, 2.6 + (H - 2.6) / 2, HD + .15, 2.6, H - 2.6, .3, wm);
+  Bx(g, 0, H + .15, 0, HW * 2 + .6, .3, HD * 2 + .6, M(0x0b0612, .8));                                       // потолок
+  Bx(g, 0, 2.85, HD - .1, 1.4, .22, .05, new THREE.MeshStandardMaterial({ color:0x063b1a, emissive:0x22ff66, emissiveIntensity:1.3 }));   // выход
+  Bx(g, 0, .03, HD - 1.5, 2.0, .04, 3, M(0x9a0f2a, .9));                                                       // красная дорожка
+  for (let ix = -9; ix <= 9; ix += 2) for (let iz = -3; iz <= 7; iz += 2) Bx(g, ix, .02, iz, 1.8, .03, 1.8, tileMats[((ix + 9) / 2 + (iz + 3) / 2) % 4]);   // светодиодный пол
+  /* сцена с шестами */
+  Bx(g, 0, .3, -5.8, 9, .6, 3.4, M(0x1b1b22, .3, .5)); Bx(g, 0, .62, -4.1, 9, .05, .05, ledEdge);
+  [-2.2, 2.2].forEach(x => { Cy(g, x, 2.4, -5.8, .05, .05, 3.6, steelM, 10); Cy(g, x, .64, -5.8, .32, .32, .05, steelM, 14); });
+  Bx(g, 0, 2.6, -HD + .1, 9, 2.8, .1, screenM); Bx(g, 0, 4.0, -HD + .1, 6, 1.0, .08, neonM(['ROSE CLUB', 'रोज़ क्लब'], 0xff2d95));
+  OBS.push([-4.6, 4.6, -7.6, -4.0]);
+  /* подиумы по бокам */
+  [-5.5, 5.5].forEach(px => { Cy(g, px, .45, -1, 1.1, 1.1, .9, M(0x1b1b22, .3, .5), 24); const rg = ring(g, 1.12, .04, ledEdge, .9, 1); rg.position.x = px; rg.position.z = -1; OBS.push([px - 1.2, px + 1.2, -2.2, .2]); });
+  /* бар справа */
+  Bx(g, 9.2, .55, 0, 1.3, 1.1, 10, M(0x3b1d12, .4)); Bx(g, 9.0, 1.14, 0, 1.5, .08, 10.3, M(0x111111, .2, .5)); Bx(g, 10.6, 1.8, 0, .3, 2.4, 10, M(0x2b1a12, .5));
+  for (let i = 0; i < 14; i++) Cy(g, 10.35, 2.0 + (i % 2) * .6, -4.5 + i * .7, .06, .06, .3, new THREE.MeshStandardMaterial({ color:0x222222, emissive:[0xff2d95, 0x22d3ee, 0xffb300][i % 3], emissiveIntensity:1.2 }), 8);
+  [-4, -2, 0, 2, 4].forEach(z => { Cy(g, 7.8, .35, z, .04, .04, .7, steelM, 8); Cy(g, 7.8, .75, z, .22, .22, .12, M(0xc2185b, .5), 14); });
+  OBS.push([7.4, HW, -5.3, 5.3]);
+  /* диваны и столики слева */
+  [.2, 2.4].forEach(z => { Bx(g, -9.6, .35, z, 1.0, .7, 2.2, M(0x4a148c, .7)); Bx(g, -10.1, .85, z, .25, .9, 2.2, M(0x4a148c, .7)); Cy(g, -8.3, .4, z, .5, .5, .06, steelM, 16); Cy(g, -8.3, .2, z, .06, .06, .4, steelM, 8); put(g, sph(.05, new THREE.MeshStandardMaterial({ color:0x222222, emissive:0xffb300, emissiveIntensity:2 })), -8.3, .47, z); });
+  OBS.push([-10.6, -7.7, -.9, 3.7]);
+  [-1, 1].forEach(sd => { Bx(g, sd * 10.3, 1.2, -6.6, .8, 2.4, .8, blkM); Bx(g, sd * 10.3, 1.2, 6.8, .8, 2.4, .8, blkM); });                      // колонки
+  Bx(g, 0, 4.4, HD - .08, 21, .06, .06, ledEdge); Bx(g, HW - .08, 4.4, 0, .06, .06, 15, ledEdge); Bx(g, -HW + .08, 4.4, 0, .06, .06, 15, ledEdge);
+  Bx(g, -HW + .1, 3.2, 1.3, .06, .8, 2.2, neonM(['DANCE'], 0x22d3ee)); Bx(g, HW - .1, 3.6, -2, .06, .8, 2.2, neonM(['LOVE'], 0xffb300));
+  [-6, -2, 2, 6].forEach((x, i) => Cy(g, x, 4.4, i % 2 ? 3 : -2, .2, .14, .3, blkM, 10));                                                      // светильники на потолке
+  /* VIP-комнаты: ковёр, бархатный диван, столик, неон, мягкий свет */
+  const vw = wallM(0x3a0d1c), velvet = M(0x6a1b9a, .95);
+  VIPS.forEach(v => {
+    const cz = v.cz;
+    Bx(g, -14, .02, cz, 6, .04, 5.8, M(0x5a0d1a, .9)); Bx(g, -17.1, 2.3, cz, .3, 4.6, 6.2, vw);
+    Bx(g, -14, 2.3, cz - 2.9, 6.4, 4.6, .3, vw); Bx(g, -14, 2.3, cz + 2.9, 6.4, 4.6, .3, vw); Bx(g, -14, 4.75, cz, 6.4, .3, 6.2, M(0x1a0610, .8));
+    Bx(g, -16.2, .27, cz, 1.0, .54, 3.4, velvet); Bx(g, -16.75, .85, cz, .3, 1.1, 3.4, velvet);                                   // бархатный диван
+    [-1, 1].forEach(sd => Bx(g, -16.2, .6, cz + sd * 1.8, 1.0, .7, .25, velvet)); Bx(g, -15.68, .52, cz, .04, .04, 3.4, goldM);
+    Bx(g, -12.3, .4, cz + 2.3, .7, .06, .7, new THREE.MeshStandardMaterial({ color:0x88ccee, roughness:.1, metalness:.5, transparent:true, opacity:.5 }));
+    Cy(g, -12.3, .2, cz + 2.3, .06, .06, .4, steelM, 8); Cy(g, -12.3, .55, cz + 2.3, .1, .08, .25, steelM, 10); Cy(g, -12.3, .8, cz + 2.3, .03, .03, .3, M(0x2e7d32, .3), 8);
+    Bx(g, -16.95, 3.0, cz, .06, .9, 2.4, neonM(['VIP'], v.neon)); Bx(g, -14, 4.5, cz - 2.7, 5.8, .05, .05, ledEdge); Bx(g, -14, 4.5, cz + 2.7, 5.8, .05, .05, ledEdge);
+    const pl = new THREE.PointLight(v.neon, 1.1, 9); pl.position.set(-14, 3.6, cz); scene.add(pl);
+  });
+  bake(inter, true);
+  club.ball = new THREE.Mesh(new THREE.SphereGeometry(.55, 16, 12), new THREE.MeshStandardMaterial({ color:0xffffff, roughness:.1, metalness:1, flatShading:true }));
+  club.ball.position.set(0, 3.9, 1); dyn.add(club.ball); put(dyn, cyl(.02, .02, .7, steelM, 6), 0, 4.45, 1);
+  [0xff2d95, 0x22d3ee, 0xffb300, 0x8e24aa].forEach((c, i) => {
+    const pv = new THREE.Group(); pv.position.set([-6, -2, 2, 6][i], 4.3, i % 2 ? 3 : -2);
+    const bm = new THREE.Mesh(G('cbeam', () => new THREE.CylinderGeometry(.04, .9, 4.2, 12, 1, true)), new THREE.MeshBasicMaterial({ color:c, transparent:true, opacity:.13, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide }));
+    bm.position.y = -2.1; pv.add(bm); dyn.add(pv); club.beams.push(pv);
+  });
+})();
+
+/* ============================================================
+   ПЕРСОНАЖИ В СЦЕНЕ
+   ============================================================ */
+const actors = CHARS.map((c, i) => {
+  const h = buildHuman(c); h.root.position.set(0, 0, HD + 1.2); scene.add(h.root);
+  const el = document.createElement('div'); el.className = 'label' + (c.gg ? ' gg' : '');
+  el.innerHTML = '<span class="tag">' + (c.gg ? '★ ГГ' : 'NPC') + '</span><span class="nm">' + c.name + '</span>'; document.body.appendChild(el);
+  return Object.assign(h, { c, el, anim:'idle', phase:Math.random() * 6, bt:-1, nextBlink:Math.random() * 3, look:0, cur:{ ...pose('idle', 0) } });
+});
+const rohit = actors[0];
+/* хореография: кто где танцует */
+const SHOW = [
+  { n:'Диа',    kind:'pole',   cx:-2.2, cz:-5.8, y:.6, ph:0 },
+  { n:'Нейха',  kind:'pole',   cx:2.2,  cz:-5.8, y:.6, ph:2.4 },
+  { n:'Ритика', kind:'dance3', x:-5.5, z:-1, y:.9, yaw:.5 },
+  { n:'Симран', kind:'dance2', x:5.5,  z:-1, y:.9, yaw:-.5 },
+  { n:'Анжали', kind:'dance',  x:-1.7, z:2.3, y:0, yaw:.25 },
+  { n:'Пуджа',  kind:'dance2', x:1.7,  z:2.5, y:0, yaw:-.25 }
+].map(s => Object.assign(s, { a:actors.find(q => q.c.name === s.n) }));
+SHOW.forEach(s => { if (s.kind !== 'pole') s.a.root.position.set(s.x, s.y, s.z); });
+const vipDancers = VIPS.map(v => actors.find(q => q.c.name === v.dancer));
+vipDancers.forEach((a, i) => { a.vipRoom = true; a.root.position.set(-14.6, 0, VIPS[i].cz); a.root.rotation.y = Math.PI / 2; });
+
+/* ============================================================
+   УПРАВЛЕНИЕ, КАМЕРА, ВХОД С ЗАТЕМНЕНИЕМ
+   ============================================================ */
+const easeIO = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+const camTo = (dt, p, tg, k = 5) => { const f = 1 - Math.exp(-dt * k); cam.position.lerp(TV.set(p[0], p[1], p[2]), f); controls.target.lerp(TV.set(tg[0], tg[1], tg[2]), f); };
+const wrapA = a => Math.atan2(sm(a), co(a));
+const faceTo = (a, ang, dt, k = 12) => { a.root.rotation.y += wrapA(ang - a.root.rotation.y) * (1 - Math.exp(-dt * k)); };
+const keys = {}, TV = new THREE.Vector3(), fadeEl = $('fade');
+let started = false, danceOn = false, tween = null, autoWalk = null, muted = false;
+let money = 1500; const VIP_PRICE = 500, TIP = 100, TIP_TIME = 15, VIP_TIME = 40;
+const vip = { on:false, ready:false, idx:-1, left:0, t:0, wave:0 };
+const moneyEl = $('money'), vipEl = $('viphud'), promptEl = $('prompt'), toastEl = $('toast'); let toastT = 0;
+const updMoney = () => { moneyEl.textContent = '💵 $' + money; };
+function toast(msg) { toastEl.textContent = msg; toastEl.style.opacity = 1; toastT = 2.6; }
+const bills = Array.from({ length:10 }, () => { const m = new THREE.Mesh(new THREE.BoxGeometry(.14, .006, .07), new THREE.MeshBasicMaterial({ color:0x3fbf5f })); m.visible = false; m.userData = { vel:new THREE.Vector3(), life:0 }; scene.add(m); return m; });
+function billsStep(dt) { bills.forEach(b => { const u = b.userData; if (u.life <= 0) return; u.life -= dt; u.vel.y -= 4 * dt; b.position.addScaledVector(u.vel, dt); b.rotation.y += dt * 8; b.rotation.x += dt * 5; if (u.life <= 0 || b.position.y < .05) { u.life = 0; b.visible = false; } }); }
+function throwBills() { const v = VIPS[vip.idx]; for (let i = 0; i < 5; i++) { const b = bills.find(q => q.userData.life <= 0); if (!b) break; b.position.set(-15.7, 1.1, v.cz + (i - 2) * .12); b.userData.vel.set(1.8 + Math.random() * .6, 1.4 + Math.random() * .5, (Math.random() - .5) * .7); b.userData.life = 1.2; b.visible = true; } }
+const nearVip = () => { if (!started || autoWalk || tween || vip.on) return -1; const p = rohit.root.position; return VIPS.findIndex(v => Math.hypot(p.x + 10.0, p.z - v.cz) < 1.9); };
+function startVip(i) {
+  if (money < VIP_PRICE) { toast('Не хватает денег: нужно $' + VIP_PRICE); return; }
+  money -= VIP_PRICE; updMoney(); vip.on = true; vip.ready = false; vip.idx = i; vip.left = VIP_TIME; vip.t = 0; vip.wave = 0; danceOn = false; controls.enabled = false;
+  fadeTo(1, .4, () => {
+    const v = VIPS[i], d = vipDancers[i];
+    rohit.root.position.set(-16.2, -.33, v.cz); rohit.root.rotation.y = Math.PI / 2; rohit.anim = 'seatedRest';     // Рохит сидит на бархатном диване
+    d.root.position.set(-14.5, 0, v.cz); d.root.rotation.y = -Math.PI / 2; vip.ready = true; vipEl.style.display = 'block'; fadeTo(0, .9);
+  });
+}
+function endVip() {
+  vip.ready = false; fadeTo(1, .5, () => {
+    const v = VIPS[vip.idx], d = vipDancers[vip.idx];
+    rohit.root.position.set(-9.6, 0, v.cz); rohit.root.rotation.y = Math.PI / 2; rohit.anim = 'idle'; d.root.position.set(-14.6, 0, v.cz); d.root.rotation.y = Math.PI / 2; d.anim = 'idle';
+    cam.position.set(-4.5, 2.6, v.cz + 3); controls.target.set(-9.6, 1.3, v.cz); controls.enabled = true; vip.on = false; vipEl.style.display = 'none'; fadeTo(0, .9);
+  });
+}
+function vipTip() {
+  if (!vip.on || !vip.ready) return;
+  if (money < TIP) { toast('Не хватает на чаевые'); return; }
+  money -= TIP; updMoney(); vip.left += TIP_TIME; vip.wave = 1.6; throwBills(); toast('Чаевые $' + TIP + ': время +' + TIP_TIME + ' с');
+}
+const MOVES = ['sway', 'dance3', 'sway', 'dance'];
+function blocked(x, z) {
+  if (x < -HW + .6 || x > HW - .6 || z < -HD + .6 || z > HD - .4) return true;
+  if (z < HD - .5) { for (const o of OBS) if (x > o[0] && x < o[1] && z > o[2] && z < o[3]) return true; }
+  for (const a of actors) if (a !== rohit && Math.hypot(x - a.root.position.x, z - a.root.position.z) < .5) return true;
+  return false;
+}
+function playerStep(dt) {
+  if (!started || autoWalk || vip.on) return;
+  const ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  if (!ix && !iz) { rohit.anim = danceOn ? 'dance' : 'idle'; return; }
+  danceOn = false;
+  const fx = controls.target.x - cam.position.x, fz = controls.target.z - cam.position.z, fl = Math.hypot(fx, fz) || 1, fwx = fx / fl, fwz = fz / fl;
+  let mx = fwx * -iz - fwz * ix, mz = fwz * -iz + fwx * ix; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
+  const run = keys.ShiftLeft || keys.ShiftRight, sp = (run ? 5.6 : 3.2) * dt, p = rohit.root.position, ox = p.x, oz = p.z;
+  if (!blocked(p.x + mx * sp, p.z)) p.x += mx * sp;
+  if (!blocked(p.x, p.z + mz * sp)) p.z += mz * sp;
+  rohit.anim = run ? 'jog' : 'walk'; faceTo(rohit, Math.atan2(mx, mz), dt, 12);
+  const dx = p.x - ox, dz = p.z - oz; cam.position.x += dx; cam.position.z += dz; controls.target.x += dx; controls.target.z += dz;
+}
+function camClamp() {
+  cam.position.x = clamp(cam.position.x, vip.on ? -HW - 6.5 : -HW + .5, HW - .5); cam.position.z = clamp(cam.position.z, vip.on ? -HD - .5 : -HD + .5, vip.on ? HD + .8 : HD - .4); cam.position.y = clamp(cam.position.y, .7, 4.2);
+}
+function fadeTo(v, dur, cb) { tween = { a:parseFloat(fadeEl.style.opacity || 0), b:v, t:0, dur, cb }; }
+function startClub() {                                                   // вход: экран тёмный и плавно светлеет, Рохит заходит в дверь
+  if (started) return; started = true; $('start').style.display = 'none'; audioStart(); setVolume();
+  fadeEl.style.opacity = 1;
+  rohit.root.position.set(0, 0, HD + 1.2); rohit.root.rotation.y = Math.PI;
+  cam.position.set(0, 2.5, HD - 7.0); controls.target.set(0, 1.3, HD - 1);
+  autoWalk = { t:0, dur:3.4, a:new THREE.Vector3(0, 0, HD + 1.2), b:new THREE.Vector3(0, 0, HD - 4.2) };
+  fadeTo(0, 3.2);
+}
+function setVolume() { if (audio.ctx) audio.gain.gain.setTargetAtTime(muted ? 0 : .55, audio.ctx.currentTime, .2); }
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space' && started && !autoWalk) { danceOn = !danceOn; e.preventDefault(); }
+  if (e.code === 'KeyE' && !e.repeat && started) { const i = nearVip(); if (i >= 0) startVip(i); }
+  if (e.code === 'KeyT' && !e.repeat) vipTip();
+  if (e.code === 'KeyM') { muted = !muted; setVolume(); $('mute').textContent = muted ? '🔇' : '🔊'; }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+$('enter').onclick = startClub; $('mute').onclick = () => { muted = !muted; setVolume(); $('mute').textContent = muted ? '🔇' : '🔊'; };
+addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); ren.setSize(innerWidth, innerHeight); });
+
+/* ============================================================
+   ГЛАВНЫЙ ЦИКЛ
+   ============================================================ */
+const clock = new THREE.Clock(), vv = new THREE.Vector3();
+const beat = t => { const bt = (audio.ctx ? audio.ctx.currentTime : t) * 126 / 60; return Math.pow(1 - (bt % 1), 3); };
+function frame(dt, t) {
+  if (tween) { tween.t += dt / tween.dur; const u = easeIO(tween.t); fadeEl.style.opacity = (tween.a + (tween.b - tween.a) * u).toFixed(3); if (tween.t >= 1) { const cb = tween.cb; tween = null; if (cb) cb(); } }
+  if (!started) { const a = t * .12; cam.position.set(sm(a) * 9, 3.2, co(a) * 6 + 1); controls.target.set(0, 1.4, 0); }   // экран «войти»: медленный облёт зала
+  if (autoWalk) {
+    autoWalk.t += dt / autoWalk.dur; const u = Math.min(1, autoWalk.t);
+    rohit.root.position.lerpVectors(autoWalk.a, autoWalk.b, easeIO(u)); rohit.anim = 'walk'; rohit.root.rotation.y = Math.PI;
+    if (u >= 1) { autoWalk = null; rohit.anim = 'idle'; }
+  }
+  playerStep(dt); billsStep(dt);
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.style.opacity = 0; }
+  const nv = nearVip(); promptEl.style.display = nv >= 0 ? 'block' : 'none'; if (nv >= 0) promptEl.textContent = 'E — VIP-танец за $' + VIP_PRICE + (money < VIP_PRICE ? ' (не хватает денег)' : '');
+  if (vip.on && vip.ready) {                                           // приватный танец: чередуются движения, чаевые продлевают время
+    vip.t += dt; vip.left -= dt; vip.wave = Math.max(0, vip.wave - dt);
+    const d = vipDancers[vip.idx], v = VIPS[vip.idx];
+    d.anim = vip.wave > 0 ? 'wave' : MOVES[Math.floor(vip.t / 6) % MOVES.length];
+    d.root.position.set(-14.5 + sm(vip.t * .5) * .25, 0, v.cz + sm(vip.t * .35) * .3); d.root.rotation.y = -Math.PI / 2 + sm(vip.t * .8) * .45;
+    rohit.anim = 'seatedRest'; camTo(dt, [-12.4, 1.7, v.cz + 1.7], [-15.4, 1.15, v.cz], 4);
+    const s = Math.max(0, Math.ceil(vip.left)); vipEl.textContent = 'VIP · осталось ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' · [T] чаевые $' + TIP + ' (+' + TIP_TIME + ' с) · $' + money;
+    if (vip.left <= 0) endVip();
+  }
+  /* танцовщицы */
+  SHOW.forEach(s => {
+    const a = s.a, p = a.root.position;
+    if (s.kind === 'pole') {
+      const ang = t * .7 + s.ph; p.set(s.cx + sm(ang) * .5, s.y, s.cz + co(ang) * .5); a.root.rotation.y = ang + Math.PI; a.anim = 'poleDance';
+    } else { a.anim = s.kind; a.root.rotation.y = s.yaw + sm(t * .6 + s.x) * .5; }
+  });
+  actors.forEach(a => {
+    a.look = clamp(wrapA(Math.atan2(cam.position.x - a.root.position.x, cam.position.z - a.root.position.z) - a.root.rotation.y), -.9, .9);
+    updateActor(a, t, dt);
+  });
+  /* свет и экраны в такт музыке */
+  const pu = beat(t);
+  tileMats.forEach((m, i) => { m.emissive.setHSL((t * .12 + i * .25) % 1, 1, .5); m.emissiveIntensity = .35 + .9 * pu * (i % 2 ? 1 : .6); });
+  screenM.emissiveIntensity = 1 + .6 * pu; club.ball.rotation.y += dt * .8; club.ball.scale.setScalar(1 + .05 * pu);
+  club.beams.forEach((b, i) => { b.rotation.z = sm(t * .9 + i * 1.3) * .6; b.rotation.x = co(t * .7 + i) * .5; });
+  lights.forEach((l, i) => { l.position.set(sm(t * .6 + i * 1.6) * 7, 3.4, co(t * .5 + i * 1.7) * 5); l.intensity = 1.0 + 1.6 * pu; });
+}
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
+  frame(dt, t);
+  controls.update(); camClamp(); ren.render(scene, cam);
+  const W = innerWidth, H = innerHeight;                                         // подписи над головами
+  actors.forEach(a => {
+    a.head.getWorldPosition(vv); vv.y += (a.c.gg ? .95 : .5) * a.c.height; vv.project(cam);
+    const hid = vv.z > 1 || !started || (a.vipRoom && !vip.on); a.el.style.display = hid ? 'none' : '';
+    if (!hid) a.el.style.transform = 'translate(' + (vv.x * .5 + .5) * W + 'px,' + (-vv.y * .5 + .5) * H + 'px) translate(-50%,-100%)';
+  });
+}
+updMoney();
+window.__club = { frame, vip, startVip, vipTip, nearVip, VIPS, vipDancers, get money() { return money; }, startClub, actors, rohit, keys, blocked, SHOW, cam, controls };
+loop();
+})();
+</script>
+</body>
+</html>
